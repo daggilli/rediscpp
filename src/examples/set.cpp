@@ -3,8 +3,7 @@
 #include "rediscpp.hpp"
 
 int main() {
-  RedisCpp::Config config("localhost", 6379);
-  RedisCpp::Client client(config);
+  RedisCpp::Client client;
 
   // tidy up
   (void)client.del("fooset");

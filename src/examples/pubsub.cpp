@@ -24,8 +24,8 @@ struct SubscriptionHandler {
 };
 
 int main() {
-  RedisCpp::Config config("localhost", 6379, 6);
-  RedisCpp::Client client(config);
+  RedisCpp::Client client;
+  RedisCpp::Client client2;
 
   // listeners for the subscriptions
   SubscriptionHandler handlera("thing1"), handlerb("thing2");

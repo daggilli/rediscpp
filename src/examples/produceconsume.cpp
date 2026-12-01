@@ -52,7 +52,7 @@ class Consumer {
 /** A subscription listener subclass that holds a mutex so two such objects can share a client connection. It
  * takes subscription messages and pushes them onto a queue. Access to the queue is locked via the mutex.
  */
-class SharedConsumer : public Consumer {
+class SharedConsumer final : public Consumer {
  public:
   SharedConsumer(RedisCpp::Client &cli_, const std::string &nm_, const std::string &qn_,
                  std::shared_mutex &mx_)
@@ -76,12 +76,11 @@ struct QueueHandler {
 };
 
 int main() {
-  RedisCpp::Config config("localhost", 6379);
-  RedisCpp::Client client(config);
+  RedisCpp::Client client;
 
   (void)client.del("pubsubq");
 
-  RedisCpp::Client consumerClient(config);
+  RedisCpp::Client consumerClient;
 
   // if two queue handlers are accessing the same Client, they need to synchronise access with a mutex
   // or a similar concurrency mechanism. Redis is single-threaded, so one Client per handler also works,
@@ -101,7 +100,7 @@ int main() {
   auto ran = RandomIntGenerator<uint16_t>{0, static_cast<uint16_t>(channels.size() - 1)};
 
   // this client acts as a consumer to the subscription listeners producers
-  RedisCpp::Client unifiedQueueClient(config);
+  RedisCpp::Client unifiedQueueClient;
   QueueHandler handler;
 
   unifiedQueueClient.addListener("pubsubq", handler);

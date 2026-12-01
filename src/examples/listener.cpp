@@ -7,7 +7,7 @@ using namespace std::chrono_literals;
 
 /**
  * A class (callable object) to act as a listener on the queue. Any callable with an appropriate signature can
- * be uses as a listener: a class or struct such as this one, a lambda, a free function or a class memeber
+ * be used as a listener: a class or struct such as this one, a lambda, a free function or a class memeber
  * function.
  *
  */

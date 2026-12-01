@@ -7,8 +7,7 @@ constexpr std::string_view script = "return redis.call('EXISTS', KEYS[1])";
 constexpr std::string_view key = "fooitem";
 
 int main() {
-  RedisCpp::Config config("localhost", 6379);
-  RedisCpp::Client client(config);
+  RedisCpp::Client client;
 
   // make sure a value exists
   (void)client.set(key, "some value");

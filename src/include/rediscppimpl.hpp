@@ -60,6 +60,9 @@ namespace RedisCpp {
   constexpr unsigned minBlockingTimeoutMillis = 50;
   constexpr unsigned maxBlockingTimeoutMillis = tcpTimeoutMillis / 2;
   constexpr auto blockingNoTimeout = "0";
+  constexpr auto defaultMaxRetries = 8u;
+  constexpr auto SUBHASH_SEED = 0xcbf29ce484222325ULL;
+  constexpr auto SUBHASH_INCR = 0x9e3779b97f4a7c15ULL;
 
   /**
    * @brief The custom deleter for the RAII `std::unique_ptr` that encapsulates a `redisReply` pointer
@@ -119,7 +122,9 @@ namespace RedisCpp {
      */
     void drain() {
       uint64_t tmp;
-      (void)::read(signalFileDesc, &tmp, sizeof(tmp));
+      if ((::read(signalFileDesc, &tmp, sizeof(tmp))) < 0) {
+        throw std::runtime_error("Drain eventd descriptor failed");
+      }
     }
     /**
      * @brief Write to the queue's `eventfd` file descriptor to alert the subcriber
@@ -128,7 +133,9 @@ namespace RedisCpp {
      */
     void wakeup() {
       uint64_t one{1};
-      (void)::write(signalFileDesc, &one, sizeof(one));
+      if ((::write(signalFileDesc, &one, sizeof(one))) < 0) {
+        throw std::runtime_error("Write to signal descriptor failed");
+      }
     }
     int signalFileDesc{-1};            /**< The `eventfd` file descriptor to signal queue data is ready */
     std::mutex queueMutex;             /**< A lock on queuen access */
@@ -220,6 +227,9 @@ namespace RedisCpp {
         lthread.request_stop();
       }
       listeners.clear();
+      if (reaperThread.joinable()) {
+        reaperThread.request_stop();
+      }
     }
 
     /**
@@ -968,7 +978,10 @@ namespace RedisCpp {
 
           auto drain = [](int fd) {
             uint64_t tmp;
-            (void)::read(fd, &tmp, sizeof tmp);
+            // auto res = ::read(fd, &tmp, sizeof tmp);
+            if ((::read(fd, &tmp, sizeof tmp)) < 0) {
+              throw std::runtime_error("Error draining file descriptor");
+            }
           };
 
           sub.ready.count_down();
@@ -1054,7 +1067,7 @@ namespace RedisCpp {
             if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
               drain(pfds[0].fd);
               std::chrono::milliseconds backoff{100};
-              auto maxRetries{8u};
+              auto maxRetries{defaultMaxRetries};
               auto retries{0u};
 
               do {
@@ -1077,7 +1090,9 @@ namespace RedisCpp {
             }
           }
         }
-        (void)::close(mqPtr->signalFileDesc);
+        if ((::close(mqPtr->signalFileDesc)) < 0) {
+          throw std::runtime_error("Close event descriptor failed");
+        }
         try {
           subPromise->set_value();
         } catch (...) {
@@ -1085,11 +1100,11 @@ namespace RedisCpp {
       };  // end subscriber lambda
 
       auto subHash = [this]() -> uint64_t {
-        uint64_t thash{0xcbf29ce484222325ULL};
+        uint64_t thash{SUBHASH_SEED};
         uint64_t k = std::hash<uint64_t>{}(idGen());
-        thash ^= k + 0x9e3779b97f4a7c15ULL + (thash << 6) + (thash >> 2);
+        thash ^= k + SUBHASH_INCR + (thash << 6) + (thash >> 2);
         k = std::hash<uint64_t>{}(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
-        return thash ^ (k + 0x9e3779b97f4a7c15ULL + (thash << 6) + (thash >> 2));
+        return thash ^ (k + SUBHASH_INCR + (thash << 6) + (thash >> 2));
       }();
 
       {
